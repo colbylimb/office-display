@@ -11,7 +11,7 @@
   .pane { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity .8s ease; }
   .pane.on { opacity: 1; z-index: 2; }
   .pane iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff; }
-  /* Single view: if the screen is narrower than a desktop, render the dashboard at desktop width and shrink it to fit */
+  /* Single view: draw the dashboard at a normal desktop width, then scale it to fill the screen (see fitScale) */
   body:not(.grid) .pane iframe {
     width: calc(100% / var(--fs));
     height: calc(100% / var(--fs));
@@ -30,7 +30,7 @@
 
   #progress { position: fixed; left: 0; bottom: 0; height: 4px; width: 0; background: var(--bar); opacity: .55; z-index: 10; }
   #countdown { position: fixed; right: 14px; bottom: 14px; z-index: 10; display: none;
-               font: 600 clamp(13px, 1.05vw, 22px)/1 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+               font: 600 clamp(13px, 1.9vh, 48px)/1 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums;
                color: #fff; background: rgba(11, 32, 86, .72); padding: .55em .9em; border-radius: 999px; }
   body.has-countdown #countdown { display: block; }
   body.is-night #countdown { display: none; }
@@ -128,12 +128,14 @@ const zoom = Math.min(1, Math.max(0.3, Number(q.get('zoom')) || autoZoom));
 document.documentElement.style.setProperty('--cols', cols);
 
 // Some dashboards switch to a stacked phone layout when they're narrower than ~1100px.
-// Always give each dashboard at least MIN_W pixels of width, shrinking it to fit the TV if needed.
-const MIN_W = 1280;
+// Others are built for a 1920-wide screen and leave a narrow column on a 4K screen.
+// So each dashboard is drawn between MIN_W and MAX_W pixels wide, then scaled to fill its space.
+const MIN_W = 1280, MAX_W = 1920;
+const clampW = w => Math.min(Math.max(w, MIN_W), MAX_W);
 function fitScale() {
-  const W = window.innerWidth;
-  document.documentElement.style.setProperty('--fs', Math.min(1, W / MIN_W));
-  document.documentElement.style.setProperty('--z', Math.min(zoom, (W / cols) / MIN_W));
+  const W = window.innerWidth, paneW = W / cols;
+  document.documentElement.style.setProperty('--fs', W / clampW(W));
+  document.documentElement.style.setProperty('--z', paneW / clampW(paneW / zoom));
 }
 fitScale();
 window.addEventListener('resize', fitScale);
