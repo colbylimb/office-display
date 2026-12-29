@@ -248,6 +248,30 @@ if (reloadMin) setInterval(() => {
   if (!night && seq.length === 1 && seq[0] === 'grid') panes.forEach(reloadPane);
 }, reloadMin * 60000);
 
+// Every 5 minutes, check GitHub for a newer version of this page and reload if it changed.
+// Compares the live file's <style> and <script> with what this page is running.
+const between = (s, a, b) => { const i = s.indexOf(a); if (i < 0) return null; const j = s.indexOf(b, i + a.length); return j < 0 ? null : s.slice(i + a.length, j); };
+const runningStyle = document.querySelector('style').textContent;
+const runningScript = document.querySelector('script:not([src])').textContent;
+async function checkForUpdate() {
+  try {
+    const res = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const text = await res.text();
+    const style = between(text, '<style>', '</style>'), script = between(text, '<scr' + 'ipt>', '</scr' + 'ipt>');
+    if (style === null || script === null) return;
+    if (style !== runningStyle || script !== runningScript) {
+      let last = 0;
+      try { last = Number(sessionStorage.getItem('updateReload')) || 0; sessionStorage.setItem('updateReload', Date.now()); } catch (e) {}
+      if (Date.now() - last > 120000) location.reload(); // never reload more than once every 2 minutes
+    }
+  } catch (e) { /* offline: try again next time */ }
+}
+if (location.protocol.startsWith('http')) {
+  checkForUpdate();
+  setInterval(checkForUpdate, 5 * 60000);
+}
+
 document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (e.key === 'ArrowRight' || e.key === ' ') next();
