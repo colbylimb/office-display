@@ -27,12 +27,38 @@
   body.is-paused #paused { display: block; }
   body.no-bar #progress { display: none; }
   @media (prefers-reduced-motion: reduce) { .pane { transition: none; } }
+
+  /* After-hours logo screen */
+  #night {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #f1f5fa 62%, #e2eaf4 100%);
+    color: #0b2056; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  body.is-night #night { display: flex; }
+  body.is-night #stage, body.is-night #progress { visibility: hidden; }
+  #night .wrap { display: flex; flex-direction: column; align-items: center; transition: transform 6s ease-in-out; }
+  #night img { height: 44vh; width: auto; display: block; }
+  #night .rule { width: 9vh; height: .45vh; border-radius: 1vh; background: #3a9bdc; margin: 5vh 0 4vh; }
+  #night .time { font-size: 13vh; font-weight: 700; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  #night .ampm { font-size: .38em; font-weight: 600; margin-left: .2em; color: #3a9bdc; letter-spacing: .04em; }
+  #night .date { margin-top: 2.4vh; font-size: 3.8vh; font-weight: 500; color: #50648a; letter-spacing: .02em; }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <div id="stage"></div>
 <div id="progress"></div>
 <div id="paused">Paused</div>
+<div id="night" aria-hidden="true">
+  <div class="wrap">
+    <img src="rpg-logo.png" alt="Robinson Pharmacy Group">
+    <div class="rule"></div>
+    <div class="time"><span id="clock-time">--:--</span><span class="ampm" id="clock-ampm"></span></div>
+    <div class="date" id="clock-date"></div>
+  </div>
+</div>
 
 <script>
 /* ============================================================
@@ -47,6 +73,13 @@ const DASHBOARDS = [
   { name: 'Nambe LA KPI', url: 'https://colbylimb.github.io/NambeLA-KPI/' },
 ];
 
+/* ============================================================
+   OFFICE HOURS — dashboards show between open and close.
+   Outside these hours the screen shows the RPG logo, time and date.
+   24-hour time: '07:00' = 7 AM, '19:00' = 7 PM.
+   ============================================================ */
+const OFFICE_HOURS = { open: '07:00', close: '19:00' };
+
 /*
   URL options (all optional):
     ?mode=rotate   one dashboard at a time, in list order (default)
@@ -57,6 +90,8 @@ const DASHBOARDS = [
     &zoom=0.6      how far to shrink each dashboard in grid view (0.3–1)
     &reload=30     minutes between refreshing each dashboard (0 = never)
     &bar=0         hide the progress line at the bottom
+    &night=0       never show the logo screen (dashboards 24/7)
+    &preview=night show the logo screen right now, to test it
   ("split" still works as another name for "grid".)
 
   Keyboard (if one is plugged into the Pi):
@@ -127,7 +162,49 @@ function next() {
 
 apply(seq[0]);
 
+// ---- After-hours logo screen ----
+const toMin = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + (m || 0); };
+function isNight(d = new Date()) {
+  if (q.get('preview') === 'night') return true;
+  if (q.get('night') === '0') return false;
+  const now = d.getHours() * 60 + d.getMinutes();
+  const open = toMin(OFFICE_HOURS.open), close = toMin(OFFICE_HOURS.close);
+  return open < close ? (now < open || now >= close) : (now >= close && now < open);
+}
+let night = isNight();
+document.body.classList.toggle('is-night', night);
+
+const elTime = document.getElementById('clock-time');
+const elAmpm = document.getElementById('clock-ampm');
+const elDate = document.getElementById('clock-date');
+function tickClock() {
+  const d = new Date();
+  const [t, ap] = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).split(' ');
+  elTime.textContent = t; elAmpm.textContent = ap || '';
+  elDate.textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+tickClock();
+setInterval(tickClock, 1000);
+
+// Drift the logo a little each minute so nothing sits in one spot all night.
+const wrap = document.querySelector('#night .wrap');
 setInterval(() => {
+  if (!night) return;
+  const x = (Math.random() * 6 - 3).toFixed(1), y = (Math.random() * 6 - 3).toFixed(1);
+  wrap.style.transform = `translate(${x}vw, ${y}vh)`;
+}, 60000);
+
+// Check the hours every 15 seconds. At opening, reload the whole page so every dashboard starts fresh.
+setInterval(() => {
+  const n = isNight();
+  if (n === night) return;
+  if (!n) { location.reload(); return; }
+  night = true;
+  document.body.classList.add('is-night');
+}, 15000);
+
+setInterval(() => {
+  if (night) return;
   if (paused || seq.length < 2) { if (seq.length < 2) bar.style.width = '0'; return; }
   elapsed += 0.25;
   const s = viewSeconds(seq[idx]);
@@ -137,7 +214,7 @@ setInterval(() => {
 
 // In grid-only mode nothing is ever hidden, so refresh everything on the timer instead.
 if (reloadMin) setInterval(() => {
-  if (seq.length === 1 && seq[0] === 'grid') panes.forEach(reloadPane);
+  if (!night && seq.length === 1 && seq[0] === 'grid') panes.forEach(reloadPane);
 }, reloadMin * 60000);
 
 document.addEventListener('keydown', e => {
