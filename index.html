@@ -29,9 +29,11 @@
   }
 
   #progress { position: fixed; left: 0; bottom: 0; height: 4px; width: 0; background: var(--bar); opacity: .55; z-index: 10; }
-  #paused { position: fixed; right: 16px; bottom: 16px; z-index: 10; font: 600 14px system-ui, sans-serif;
-            color: #fff; background: rgba(0,0,0,.6); padding: 6px 12px; border-radius: 6px; display: none; }
-  body.is-paused #paused { display: block; }
+  #countdown { position: fixed; right: 14px; bottom: 14px; z-index: 10; display: none;
+               font: 600 clamp(13px, 1.05vw, 22px)/1 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+               color: #fff; background: rgba(11, 32, 86, .72); padding: .55em .9em; border-radius: 999px; }
+  body.has-countdown #countdown { display: block; }
+  body.is-night #countdown { display: none; }
   body.no-bar #progress { display: none; }
   @media (prefers-reduced-motion: reduce) { .pane { transition: none; } }
 
@@ -57,7 +59,7 @@
 <body>
 <div id="stage"></div>
 <div id="progress"></div>
-<div id="paused">Paused</div>
+<div id="countdown"></div>
 <div id="night" aria-hidden="true">
   <div class="wrap">
     <img src="rpg-logo.png" alt="Robinson Pharmacy Group">
@@ -99,6 +101,7 @@ const OFFICE_HOURS = { open: '07:00', close: '19:00' };
     &bar=0         hide the progress line at the bottom
     &night=0       never show the logo screen (dashboards 24/7)
     &preview=night show the logo screen right now, to test it
+    &countdown=0   hide the "Changing in…" timer
   ("split" still works as another name for "grid".)
 
   Keyboard (if one is plugged into the Pi):
@@ -220,13 +223,24 @@ setInterval(() => {
   document.body.classList.add('is-night');
 }, 15000);
 
+const countdown = document.getElementById('countdown');
+function showCountdown() {
+  const on = seq.length > 1 && q.get('countdown') !== '0';
+  document.body.classList.toggle('has-countdown', on);
+  if (!on) return;
+  if (paused) { countdown.textContent = 'Paused'; return; }
+  const left = Math.max(1, Math.ceil(viewSeconds(seq[idx]) - elapsed));
+  countdown.textContent = `Changing in ${left} second${left === 1 ? '' : 's'}`;
+}
+
 setInterval(() => {
   if (night) return;
-  if (paused || seq.length < 2) { if (seq.length < 2) bar.style.width = '0'; return; }
+  if (paused || seq.length < 2) { if (seq.length < 2) bar.style.width = '0'; showCountdown(); return; }
   elapsed += 0.25;
   const s = viewSeconds(seq[idx]);
   bar.style.width = (elapsed / s * 100) + '%';
   if (elapsed >= s) next();
+  showCountdown();
 }, 250);
 
 // In grid-only mode nothing is ever hidden, so refresh everything on the timer instead.
